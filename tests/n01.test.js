@@ -45,6 +45,24 @@ assert.deepStrictEqual(oct15.byName, {
     assert.deepStrictEqual(Object.fromEntries(result.players.map(p => [p.name, p.place])), oct22.byName);
 }
 
+// Group ties on wins and leg difference (n01 group of 5, first to 2 legs).
+function groupOf(wins, averages){ // wins: [winner, loser, loserLegs]
+    const ids = Object.keys(averages);
+    const rr = {};
+    const set = (x, y, r) => { (rr[x] = rr[x] || {})[y] = { r, a:averages[x] }; };
+    wins.forEach(([w, l, legs]) => { set(w, l, 2); set(l, w, legs); });
+    return { entry_list: ids.map(id => ({ tpid:id, name:'P' + id })), rr_table:[ids], rr_result:[rr] };
+}
+const ranks = data => n01.groupStandings(data, 0).map(s => s.id + s.rank).join(' ');
+// B/C and D/E are level on wins and legs: head-to-head decides, even against a higher average.
+assert.strictEqual(ranks(groupOf(
+    [['A','B',0],['A','C',0],['A','D',0],['A','E',0],['B','D',1],['B','E',1],['C','B',1],['C','D',1],['E','C',1],['D','E',1]],
+    { A:50, B:45, C:40, D:30, E:35 })), 'A1 C2 B3 D4 E5');
+// C, D, E beat each other in a circle with equal legs: the group average decides.
+assert.strictEqual(ranks(groupOf(
+    [['A','B',0],['A','C',0],['A','D',0],['A','E',0],['B','C',0],['B','D',0],['B','E',0],['C','D',1],['D','E',1],['E','C',1]],
+    { A:50, B:45, C:35, D:30, E:40 })), 'A1 B2 E3 C4 D5');
+
 const sheet = ['Матвійчук Олександр','Форманюк Андрій','Лажнєвський Андрій','Софлюк Юлія','Іра','Корпусов Андрій'];
 assert.deepStrictEqual(n01.matchName('Форманюк', sheet, {}), { status:'token', name:'Форманюк Андрій' });
 assert.deepStrictEqual(n01.matchName('Лажневський', sheet, {}), { status:'token', name:'Лажнєвський Андрій' }, 'є/е spelling');

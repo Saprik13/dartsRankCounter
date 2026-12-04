@@ -37,7 +37,8 @@ const n01Core = (function(){
     function groupStandings(data, groupIndex){
         const members = (byIndex(data.rr_table, groupIndex) || []).filter(Boolean);
         const results = byIndex(data.rr_result, groupIndex) || {};
-        const stats = Object.fromEntries(members.map(id => [id, { id, wins:0, losses:0, legsFor:0, legsAgainst:0 }]));
+        const stats = Object.fromEntries(members.map(id => [id, { id, wins:0, losses:0, legsFor:0, legsAgainst:0, avgSum:0, avgCount:0 }]));
+        const beat = {}; // beat[a][b] = true when a won the group match against b
         for(let i = 0; i < members.length; i++){
             for(let j = i + 1; j < members.length; j++){
                 const a = members[i], b = members[j];
@@ -45,19 +46,41 @@ const n01Core = (function(){
                 if(ab === null || ba === null || ab === ba) continue;
                 const winner = ab > ba ? a : b, loser = ab > ba ? b : a;
                 stats[winner].wins++; stats[loser].losses++;
+                (beat[winner] = beat[winner] || {})[loser] = true;
                 stats[a].legsFor += ab; stats[a].legsAgainst += ba;
                 stats[b].legsFor += ba; stats[b].legsAgainst += ab;
+                [[a, b], [b, a]].forEach(([x, y]) => {
+                    const avg = results?.[x]?.[y]?.a;
+                    if(typeof avg === 'number'){ stats[x].avgSum += avg; stats[x].avgCount++; }
+                });
             }
         }
         const key = s => [s.wins, s.wins - s.losses, s.legsFor - s.legsAgainst];
-        const sorted = Object.values(stats).sort((x, y) => {
+        const compareKey = (x, y) => {
             const kx = key(x), ky = key(y);
             for(let i = 0; i < kx.length; i++) if(kx[i] !== ky[i]) return ky[i] - kx[i];
             return 0;
-        });
+        };
+        const average = s => s.avgCount ? s.avgSum / s.avgCount : 0;
+        // Players level on wins and leg difference are split by their results against
+        // each other (head-to-head), then by group-stage average.
+        const tieKey = (s, block) => [block.filter(o => beat[s.id]?.[o.id]).length, Math.round(average(s) * 100)];
+        const sorted = Object.values(stats).sort(compareKey);
+        for(let start = 0; start < sorted.length;){
+            let end = start + 1;
+            while(end < sorted.length && compareKey(sorted[start], sorted[end]) === 0) end++;
+            if(end - start > 1){
+                const block = sorted.slice(start, end);
+                block.forEach(s => { s.tie = tieKey(s, block); });
+                block.sort((x, y) => y.tie[0] - x.tie[0] || y.tie[1] - x.tie[1]);
+                sorted.splice(start, block.length, ...block);
+            }
+            start = end;
+        }
         sorted.forEach((s, index) => {
             const previous = sorted[index - 1];
-            s.rank = previous && key(previous).join() === key(s).join() ? previous.rank : index + 1;
+            const level = previous && compareKey(previous, s) === 0 && previous.tie.join() === s.tie.join();
+            s.rank = level ? previous.rank : index + 1;
         });
         return sorted;
     }
