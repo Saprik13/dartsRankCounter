@@ -83,11 +83,15 @@ const i18n = {
         // SE place labels
         se_winner:'Переможець',
         se_finalist:'Фіналіст',
-        se_semi:'Півфіналіст',
+        se_semi:'Півфіналіст / 3 місце',
+        se_fourth:'Півфіналіст з 4 місцем (був матч за 3-тє)',
         se_quarter:'1/4 фіналу',
+        se_r16:'1/8 фіналу',
+        se_r32:'1/16 фіналу',
         se_group3:'Група 3 місце',
         se_group4:'Група 4 місце',
         se_group5:'Група 5 місце',
+        se_group6:'Група 6 місце',
         sg_1:'1 місце', sg_2:'2 місце', sg_3:'3 місце', sg_4:'4 місце',
         sg_5:'5 місце', sg_6:'6 місце', sg_7:'7 місце',
     },
@@ -163,11 +167,15 @@ const i18n = {
         de_1316:'13th–16th place',
         se_winner:'Winner',
         se_finalist:'Finalist',
-        se_semi:'Semi-finalist',
+        se_semi:'Semi-finalist / 3rd place',
+        se_fourth:'Semi-finalist, 4th place (3rd-place match played)',
         se_quarter:'Quarter-final',
+        se_r16:'Last 16',
+        se_r32:'Last 32',
         se_group3:'Group 3rd place',
         se_group4:'Group 4th place',
         se_group5:'Group 5th place',
+        se_group6:'Group 6th place',
         sg_1:'1st place', sg_2:'2nd place', sg_3:'3rd place', sg_4:'4th place',
         sg_5:'5th place', sg_6:'6th place', sg_7:'7th place',
     }
@@ -243,13 +251,24 @@ const seCoefficients = {
     3:0.5, 4:0.75, 5:0.75, 6:0.75,
     7:1.0, 8:1.0, 9:1.25, 10:1.25, 11:1.25, 12:1.5
 };
-const seBasePoints = {winner:100,finalist:75,semi:50,quarter:35,group3:25,group4:15,group5:10};
+const seBasePoints = {winner:100,finalist:75,semi:50,quarter:35,r16:25,r32:15,group3:25,group4:15,group5:10,group6:5};
+// Places the rating table leaves blank, by the smallest player count that gets points.
+const seMinimumCount = {r32:7, group6:9};
+// 4th place after a 3rd-place match: rounded values from the rating table (not base × coefficient).
+const seFourthPoints = {4:32, 7:42.5, 9:53, 12:64};
 const seTournamentPoints = {};
 Object.entries(seCoefficients).forEach(([count,coefficient])=>{
-    seTournamentPoints[count]=Object.fromEntries(
-        Object.entries(seBasePoints).map(([place,points])=>[place,+(points*coefficient).toFixed(3)])
-    );
+    count=Number(count);
+    const table={};
+    Object.entries(seBasePoints).forEach(([place,points])=>{
+        if(count>=(seMinimumCount[place]||0)) table[place]=+(points*coefficient).toFixed(3);
+    });
+    const fourthTier=Math.max(0,...Object.keys(seFourthPoints).map(Number).filter(c=>c<=count));
+    if(fourthTier) table.fourth=seFourthPoints[fourthTier];
+    if(count===3) delete table.r16;
+    seTournamentPoints[count]=table;
 });
+const sePlaceOrder = ['winner','finalist','semi','fourth','quarter','r16','r32'];
 
 /* ── Single-group points table ── */
 const sgTournamentPoints = {
@@ -271,7 +290,7 @@ function getCountLabel(){
 }
 function getGroupCount(){ return parseInt(document.getElementById('groupCount').value, 10) || 2; }
 function getGroupParticipantCount(){ return Math.max(getCount(),players.length); }
-function getRequiredGroupCount(){ return Math.max(1,Math.ceil(getGroupParticipantCount()/5)); }
+function getRequiredGroupCount(){ return Math.max(1,Math.ceil(getGroupParticipantCount()/6)); }
 function updateGroupCountConstraints(){
     const select=document.getElementById('groupCount');
     const requiredGroups=getRequiredGroupCount();
@@ -299,7 +318,9 @@ function getSePlaceKeys(){
     if(maximumGroupSize>=3) groupKeys.push('group3');
     if(maximumGroupSize>=4) groupKeys.push('group4');
     if(maximumGroupSize>=5) groupKeys.push('group5');
-    return ['winner','finalist','semi','quarter',...groupKeys];
+    if(maximumGroupSize>=6) groupKeys.push('group6');
+    const table=seTournamentPoints[Math.min(getCount(),12)]||seTournamentPoints[12];
+    return [...sePlaceOrder,...groupKeys].filter(key=>key in table);
 }
 function getSgPlaceKeys(){ return Object.keys(sgTournamentPoints[getCount()]||sgTournamentPoints[7]); }
 function normalizeName(name){
@@ -864,8 +885,8 @@ function getBadgeClass(placeValue){
     if(!placeValue) return '';
     if(currentType==='de') return 'badge-'+placeValue;
     if(currentType==='sg') return 'badge-'+placeValue;
-    const map={winner:'badge-1',finalist:'badge-2',semi:'badge-3',quarter:'badge-4',
-               group3:'badge-56',group4:'badge-78',group5:'badge-912'};
+    const map={winner:'badge-1',finalist:'badge-2',semi:'badge-3',fourth:'badge-3',quarter:'badge-4',
+               r16:'badge-56',r32:'badge-56',group3:'badge-56',group4:'badge-78',group5:'badge-912',group6:'badge-1316'};
     return map[placeValue]||'badge-78';
 }
 

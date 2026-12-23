@@ -102,17 +102,36 @@ const n01Core = (function(){
                 const winner = next[pair];
                 const loser = winner === a ? b : winner === b ? a : null;
                 if(!loser) continue;
-                const distance = last - 1 - k; // 0 = final, 1 = semi, 2 = quarter
-                places[loser] = { stage: distance === 0 ? 'finalist' : distance === 1 ? 'semi' : distance === 2 ? 'quarter' : 'early' };
+                const distance = last - 1 - k; // 0 = final, 1 = semi, 2 = 1/4, 3 = 1/8, 4 = 1/16
+                places[loser] = { stage: BRACKET_STAGES[distance] || 'early' };
             }
         }
+        // 3rd-place match: its loser gets 4th-place points, its winner keeps the semi-final points.
+        const third = thirdPlaceLoser(data);
+        if(third && places[third]?.stage === 'semi') places[third] = { stage:'fourth' };
         return places;
+    }
+
+    const BRACKET_STAGES = ['finalist', 'semi', 'quarter', 'r16', 'r32'];
+
+    // Loser of the 3rd-place match (t3_table / t3_result), or null when it was not played.
+    function thirdPlaceLoser(data){
+        const rounds = Array.isArray(data.t3_table) ? data.t3_table : [];
+        const [a, b] = rounds[0] || [];
+        if(!a || !b) return null;
+        const winner = (rounds[1] || []).find(Boolean);
+        if(winner === a) return b;
+        if(winner === b) return a;
+        const result = Array.isArray(data.t3_result) ? data.t3_result[0] : null;
+        const legsA = result?.[a]?.[b]?.r, legsB = result?.[b]?.[a]?.r;
+        if(typeof legsA !== 'number' || typeof legsB !== 'number' || legsA === legsB) return null;
+        return legsA > legsB ? b : a;
     }
 
     /**
      * Final places for the app.
      * Returns { type:'se'|'sg', groupCount, players:[{ id, name, place, group, groupRank }], warnings:[] }
-     * place is an app place key: winner/finalist/semi/quarter/group3..5 for 'se', 1..7 for 'sg', or '' if unknown.
+     * place is an app place key: winner/finalist/semi/fourth/quarter/r16/r32/group3..6 for 'se', 1..7 for 'sg', or '' if unknown.
      */
     function computePlaces(data){
         const entries = Array.isArray(data.entry_list) ? data.entry_list : [];
@@ -151,7 +170,7 @@ const n01Core = (function(){
             } else if(bracketId){
                 place = bracket[bracketId].stage === 'early' ? '' : bracket[bracketId].stage;
                 if(bracket[bracketId].stage === 'early') warnings.push({ code:'early_round', name });
-            } else if(info.rank >= 3 && info.rank <= 5){
+            } else if(info.rank >= 3 && info.rank <= 6){
                 place = 'group' + info.rank;
             } else {
                 warnings.push({ code:'no_place', name });
@@ -231,7 +250,7 @@ if(typeof document !== 'undefined') (function(){
         n01Summary:(n,type,groups)=>`${n} гравців, ${type}, груп: ${groups}.`,
         n01Unresolved:n=>`Не співставлено: ${n}. Оберіть гравця зі списку або додайте нового.`,
         n01Applied:n=>`Додано ${n} гравців з місцями. Перевірте й переходьте до розподілу місць.`,
-        n01WarnEarly:name=>`${name}: вибув раніше за 1/4 — оберіть місце вручну.`,
+        n01WarnEarly:name=>`${name}: вибув раніше за 1/16 фіналу — оберіть місце вручну.`,
         n01WarnNoPlace:name=>`${name}: не вдалося визначити місце — оберіть вручну.`,
         n01WarnTie:name=>`${name}: ділить місце в групі з іншим гравцем — перевірте.`,
         n01Error:'Не вдалося завантажити дані з n01darts.',
@@ -260,7 +279,7 @@ if(typeof document !== 'undefined') (function(){
         n01Summary:(n,type,groups)=>`${n} players, ${type}, groups: ${groups}.`,
         n01Unresolved:n=>`Not matched: ${n}. Pick a player from the list or add a new one.`,
         n01Applied:n=>`Added ${n} players with places. Check them and go on to place assignment.`,
-        n01WarnEarly:name=>`${name}: knocked out before the quarter-final — choose the place manually.`,
+        n01WarnEarly:name=>`${name}: knocked out before the last 32 — choose the place manually.`,
         n01WarnNoPlace:name=>`${name}: could not determine the place — choose it manually.`,
         n01WarnTie:name=>`${name}: shares a group place with another player — please check.`,
         n01Error:'Could not load data from n01darts.',

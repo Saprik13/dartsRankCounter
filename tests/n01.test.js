@@ -63,6 +63,36 @@ assert.strictEqual(ranks(groupOf(
     [['A','B',0],['A','C',0],['A','D',0],['A','E',0],['B','C',0],['B','D',0],['B','E',0],['C','D',1],['D','E',1],['E','C',1]],
     { A:50, B:45, C:35, D:30, E:40 })), 'A1 B2 E3 C4 D5');
 
+// 3rd-place match: its loser gets 'fourth', its winner keeps 'semi'.
+{
+    const data = JSON.parse(JSON.stringify(require('./fixtures/2026-10-22.json')));
+    data.t3_table = [['2kbd', 'hudi'], ['hudi']];
+    const byName = Object.fromEntries(n01.computePlaces(data).players.map(p => [p.name, p.place]));
+    const names = Object.fromEntries(data.entry_list.map(e => [e.tpid, e.name]));
+    assert.strictEqual(byName[names.hudi], 'semi');
+    assert.strictEqual(byName[names['2kbd']], 'fourth');
+    // Winner only in t3_result.
+    data.t3_table = [['2kbd', 'hudi']];
+    data.t3_result = [{ '2kbd':{ hudi:{ r:2 } }, hudi:{ '2kbd':{ r:1 } } }];
+    const byResult = Object.fromEntries(n01.computePlaces(data).players.map(p => [p.name, p.place]));
+    assert.strictEqual(byResult[names['2kbd']], 'semi');
+    assert.strictEqual(byResult[names.hudi], 'fourth');
+}
+
+// Last 16 / last 32 losers get their own places instead of a manual pick.
+{
+    const r32 = Array.from({ length:32 }, (_, i) => 'p' + i);
+    const rounds = [r32];
+    while(rounds[rounds.length - 1].length > 1) rounds.push(rounds[rounds.length - 1].filter((_, i) => i % 2 === 0));
+    const stages = n01.bracketPlaces({ t_table:rounds });
+    assert.strictEqual(stages.p1.stage, 'r32');
+    assert.strictEqual(stages.p2.stage, 'r16');
+    assert.strictEqual(stages.p4.stage, 'quarter');
+    assert.strictEqual(stages.p8.stage, 'semi');
+    assert.strictEqual(stages.p16.stage, 'finalist');
+    assert.strictEqual(stages.p0.stage, 'winner');
+}
+
 const sheet = ['Матвійчук Олександр','Форманюк Андрій','Лажнєвський Андрій','Софлюк Юлія','Іра','Корпусов Андрій'];
 assert.deepStrictEqual(n01.matchName('Форманюк', sheet, {}), { status:'token', name:'Форманюк Андрій' });
 assert.deepStrictEqual(n01.matchName('Лажневський', sheet, {}), { status:'token', name:'Лажнєвський Андрій' }, 'є/е spelling');
