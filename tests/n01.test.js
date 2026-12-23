@@ -103,3 +103,18 @@ assert.strictEqual(n01.matchName('Андрій', sheet, {}).status, 'ambiguous')
 assert.strictEqual(n01.parseTournamentDate({ title:'Lutsk Pub Darts 8.11.2025' }), '2025-11-08');
 
 console.log('n01 tests passed');
+
+// 24.12.2026: n01 sends t3_table / t3_result as objects keyed "0", "1", not arrays.
+{
+    const dec24 = places('2026-12-24.json');
+    assert.strictEqual(dec24.byName['Форманюк'], 'winner');
+    assert.strictEqual(dec24.byName['Elvis'], 'finalist');
+    assert.strictEqual(dec24.byName['Томчук'], 'semi');
+    assert.strictEqual(dec24.byName['Яворський'], 'fourth');
+    // Same match, winner only in the object-shaped t3_result.
+    const data = JSON.parse(JSON.stringify(require('./fixtures/2026-12-24.json')));
+    data.t3_table = { '0':{ '0':'6iVb', '1':'zMH9' } };
+    const byName = Object.fromEntries(n01.computePlaces(data).players.map(p => [p.name, p.place]));
+    assert.strictEqual(byName['Томчук'], 'semi');
+    assert.strictEqual(byName['Яворський'], 'fourth');
+}
