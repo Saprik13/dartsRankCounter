@@ -87,7 +87,7 @@ const n01Core = (function(){
 
     // Returns { id → { round, stage } } for every player in the bracket.
     function bracketPlaces(data){
-        const rounds = Array.isArray(data.t_table) ? data.t_table : [];
+        const rounds = list(data.t_table).map(list);
         const places = {};
         if(rounds.length === 0) return places;
         const last = rounds.length - 1;
@@ -114,15 +114,24 @@ const n01Core = (function(){
 
     const BRACKET_STAGES = ['finalist', 'semi', 'quarter', 'r16', 'r32'];
 
+    // n01 sends some lists as arrays and some as objects keyed "0", "1", … (t3_table, t3_result).
+    function list(value){
+        if(Array.isArray(value)) return value;
+        if(!value || typeof value !== 'object') return [];
+        const items = [];
+        Object.keys(value).forEach(key => { if(/^\d+$/.test(key)) items[Number(key)] = value[key]; });
+        return Array.from(items);
+    }
+
     // Loser of the 3rd-place match (t3_table / t3_result), or null when it was not played.
     function thirdPlaceLoser(data){
-        const rounds = Array.isArray(data.t3_table) ? data.t3_table : [];
+        const rounds = list(data.t3_table).map(list);
         const [a, b] = rounds[0] || [];
         if(!a || !b) return null;
         const winner = (rounds[1] || []).find(Boolean);
         if(winner === a) return b;
         if(winner === b) return a;
-        const result = Array.isArray(data.t3_result) ? data.t3_result[0] : null;
+        const result = list(data.t3_result)[0] || null;
         const legsA = result?.[a]?.[b]?.r, legsB = result?.[b]?.[a]?.r;
         if(typeof legsA !== 'number' || typeof legsB !== 'number' || legsA === legsB) return null;
         return legsA > legsB ? b : a;
